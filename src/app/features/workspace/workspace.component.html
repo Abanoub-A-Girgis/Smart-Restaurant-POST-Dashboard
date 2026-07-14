@@ -24,7 +24,7 @@
       <div><p class="eyebrow">Friday, 10 July</p><h1>Good evening, Yasmine</h1><p>Here’s what’s happening at Maadi Branch.</p></div>
       <div class="header-actions">
         <button class="connection" (click)="store.connectivity.simulate(!store.connectivity.online())" [class.disconnected]="!store.connectivity.online()"><span></span>{{ store.connectivity.online() ? 'Systems operational' : 'Offline mode' }}</button>
-        <button class="icon-btn" aria-label="Notifications">♢<i></i></button><button class="new-order" (click)="draft.startFresh()">＋ New order</button>
+        <button class="new-order" (click)="draft.startFresh()">＋ New order</button>
       </div>
     </header>
 

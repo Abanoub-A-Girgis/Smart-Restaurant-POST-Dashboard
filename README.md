@@ -61,7 +61,8 @@ Trade-offs:
 ## Behavior demonstrated
 
 - Live order filtering, randomly generated incoming orders, and immutable versioned status transitions across the full workflow.
-- Simulated telemetry every seven seconds adjusts kitchen load and order priority.
+- Simulated telemetry every seven seconds adjusts kitchen load and station utilization.
+- Order priority is derived only from age: normal for under 10 minutes, high from 10–19 minutes, and urgent from 20 minutes onward. A 30-second clock promotes orders without coupling priority to kitchen load.
 - AI requests show idle, loading, token streaming, success, failure, and retry states. A new request cancels the prior stream for that order.
 - AI requests are isolated per order and carry request identities. Users can cancel or replace active streams; late chunks are ignored, silent responses time out, and transient failures retry twice with exponential backoff.
 - Product search uses a 180 ms debounce, category predicates, capped rendering, highlighted matches, wrapping arrow-key navigation, Enter/Escape behavior, and persisted recent searches.

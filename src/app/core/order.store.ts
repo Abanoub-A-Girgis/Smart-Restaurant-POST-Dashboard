@@ -7,6 +7,7 @@ import { KitchenStation, OfflineSyncState, Order, OrderChannel, OrderMutationSta
 import { MockBackendService } from './mock-backend.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { LiveOrderEvent } from './models';
+import { priorityFromCreatedAt } from './order-priority';
 
 @Injectable({ providedIn: 'root' })
 export class OrderStore {
@@ -15,7 +16,7 @@ export class OrderStore {
   private readonly liveEvents = inject(LiveOrderEventsService);
   private readonly destroyRef = inject(DestroyRef);
   readonly connectivity = inject(ConnectivityService);
-  private readonly entities = signal<Record<string, Order>>(Object.fromEntries(INITIAL_ORDERS.map(order => [order.id, order])));
+  private readonly entities = signal<Record<string, Order>>(Object.fromEntries(INITIAL_ORDERS.map(order => [order.id, { ...order, priority: priorityFromCreatedAt(order.createdAt) }])));
   private readonly orderIds = signal(INITIAL_ORDERS.map(order => order.id));
   private readonly activeAiRequests = new Map<string, { requestId: string; cancel$: Subject<void> }>();
   private readonly operationQueue = signal<PendingOperation[]>(this.restoreQueue());
@@ -60,6 +61,7 @@ export class OrderStore {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(event => this.ingestLiveEvent(event));
     timer(650).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.initialLoading.set(false));
+    timer(0, 30000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshTimeBasedPriorities());
     this.startLiveSimulation();
   }
 
@@ -85,7 +87,8 @@ export class OrderStore {
   ingestLiveEvent(event: LiveOrderEvent): void {
     if (event.type === 'order.created') {
       if (this.entities()[event.order.id]) return;
-      this.entities.update(entities => ({ ...entities, [event.order.id]: event.order }));
+      const order = { ...event.order, priority: priorityFromCreatedAt(event.order.createdAt) };
+      this.entities.update(entities => ({ ...entities, [order.id]: order }));
       this.orderIds.update(ids => [event.order.id, ...ids].slice(0, 40));
       this.lastUpdated.set(new Date());
       return;
@@ -321,6 +324,20 @@ export class OrderStore {
     });
   }
 
+  private refreshTimeBasedPriorities(): void {
+    const now = Date.now();
+    let changed = false;
+    const updated = Object.fromEntries(Object.entries(this.entities()).map(([id, order]) => {
+      const priority = priorityFromCreatedAt(order.createdAt, now);
+      if (priority !== order.priority) changed = true;
+      return [id, priority === order.priority ? order : { ...order, priority }];
+    })) as Record<string, Order>;
+    if (changed) {
+      this.entities.set(updated);
+      this.lastUpdated.set(new Date());
+    }
+  }
+
   private startLiveSimulation(): void {
     if (typeof window === 'undefined') return;
     window.setInterval(() => {
@@ -328,11 +345,6 @@ export class OrderStore {
       const load = Math.max(42, Math.min(97, this.kitchenLoad() + delta));
       this.kitchenLoad.set(load);
       this.stations.update(stations => stations.map(station => ({ ...station, load: Math.max(30, Math.min(98, station.load + Math.round(Math.random() * 10 - 5))) })));
-      this.entities.update(entities => Object.fromEntries(Object.entries(entities).map(([id, order]) => [id, {
-        ...order,
-        priority: load > 88 && order.status === 'Preparing' ? 'urgent' : order.priority,
-      }])));
-      this.lastUpdated.set(new Date());
     }, 7000);
   }
 }

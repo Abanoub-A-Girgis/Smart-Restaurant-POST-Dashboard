@@ -34,7 +34,7 @@ export class LiveOrderEventsService {
       customer: this.pick(CUSTOMERS),
       channel: this.pick(CHANNELS),
       status: 'Received',
-      priority: Math.random() > .82 ? 'high' : 'normal',
+      priority: 'normal',
       createdAt: new Date(),
       promisedMinutes: 20 + Math.floor(Math.random() * 16),
       items,
