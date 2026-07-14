@@ -53,6 +53,15 @@ export interface PendingOperation {
   attempts: number;
 }
 
+export interface OrderMutationState {
+  status: 'pending' | 'queued' | 'failed';
+  operationId: string;
+  previousStatus: OrderStatus;
+  targetStatus: OrderStatus;
+  baseVersion: number;
+  error?: string;
+}
+
 export type LiveOrderEvent =
   | { type: 'order.created'; order: Order }
   | { type: 'order.updated'; orderId: string; changes: Partial<Pick<Order, 'status' | 'priority'>>; version: number };

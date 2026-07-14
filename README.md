@@ -57,6 +57,7 @@ Trade-offs:
 - AI requests show idle, loading, token streaming, success, failure, and retry states. A new request cancels the prior stream for that order.
 - Product search uses a 180 ms debounce, category predicates, capped rendering, highlighted matches, wrapping arrow-key navigation, Enter/Escape behavior, and persisted recent searches.
 - Status commands update optimistically. When offline, idempotency keys and semantic duplicate checks prevent repeated commands; pending operations persist in `localStorage` and retry after reconnection.
+- Online status changes expose per-order pending state, block duplicate clicks, roll back safely on failure, and can be retried without allowing stale callbacks to overwrite newer live events.
 - Empty, loading, degraded, disconnected, and error states are visible without blocking the main workflow.
 
 ## Performance and resilience

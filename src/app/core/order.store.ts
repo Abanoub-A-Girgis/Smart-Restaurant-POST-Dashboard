@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, concatMap, EMPTY, finalize, retry, Subject, takeUntil } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { INITIAL_ORDERS } from './mock-data';
-import { KitchenStation, Order, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
+import { KitchenStation, Order, OrderMutationState, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
 import { MockBackendService } from './mock-backend.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { LiveOrderEvent } from './models';
@@ -18,6 +18,7 @@ export class OrderStore {
   private readonly orderIds = signal(INITIAL_ORDERS.map(order => order.id));
   private readonly aiCancellation = new Map<string, Subject<void>>();
   private readonly operationQueue = signal<PendingOperation[]>(this.restoreQueue());
+  private readonly mutations = signal<Record<string, OrderMutationState>>({});
   private readonly syncing = signal(false);
 
   readonly selectedStatus = signal<OrderStatus | 'All'>('All');
@@ -63,15 +64,29 @@ export class OrderStore {
 
     const current = this.entities()[event.orderId];
     if (!current || event.version <= current.version) return;
+    this.clearMutation(event.orderId);
     this.patchOrder(event.orderId, { ...event.changes, version: event.version });
+  }
+
+  mutationFor(orderId: string): OrderMutationState | null {
+    return this.mutations()[orderId] ?? null;
   }
 
   advanceStatus(orderId: string): void {
     const current = this.entities()[orderId];
-    if (!current) return;
+    const activeMutation = this.mutations()[orderId];
+    if (!current || activeMutation?.status === 'pending' || activeMutation?.status === 'queued') return;
     const next = STATUS_FLOW[STATUS_FLOW.indexOf(current.status) + 1];
     if (!next) return;
     const operationId = `${orderId}-${next}-${Date.now()}`;
+    const mutation: OrderMutationState = {
+      status: this.connectivity.online() ? 'pending' : 'queued',
+      operationId,
+      previousStatus: current.status,
+      targetStatus: next,
+      baseVersion: current.version,
+    };
+    this.setMutation(orderId, mutation);
     this.patchOrder(orderId, { status: next, version: current.version + 1 });
     if (!this.connectivity.online()) {
       if (!this.operationQueue().some(op => op.orderId === orderId && op.targetStatus === next)) {
@@ -79,7 +94,22 @@ export class OrderStore {
       }
       return;
     }
-    this.backend.updateStatus(orderId, next, operationId).subscribe();
+    this.sendStatusUpdate(orderId, mutation);
+  }
+
+  retryStatusUpdate(orderId: string): void {
+    const failed = this.mutations()[orderId];
+    const current = this.entities()[orderId];
+    if (!failed || failed.status !== 'failed' || !current || current.status !== failed.previousStatus) return;
+    const mutation: OrderMutationState = {
+      ...failed,
+      status: 'pending',
+      baseVersion: current.version,
+      error: undefined,
+    };
+    this.setMutation(orderId, mutation);
+    this.patchOrder(orderId, { status: mutation.targetStatus, version: current.version + 1 });
+    this.sendStatusUpdate(orderId, mutation);
   }
 
   requestRecommendation(orderId: string): void {
@@ -105,6 +135,38 @@ export class OrderStore {
     this.lastUpdated.set(new Date());
   }
 
+  private sendStatusUpdate(orderId: string, mutation: OrderMutationState): void {
+    this.backend.updateStatus(orderId, mutation.targetStatus, mutation.operationId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: () => {
+        if (this.mutations()[orderId]?.operationId === mutation.operationId) this.clearMutation(orderId);
+      },
+      error: error => {
+        const active = this.mutations()[orderId];
+        if (!active || active.operationId !== mutation.operationId) return;
+        const current = this.entities()[orderId];
+        if (current?.status === active.targetStatus && current.version === active.baseVersion + 1) {
+          this.patchOrder(orderId, { status: active.previousStatus, version: active.baseVersion });
+        }
+        this.setMutation(orderId, { ...active, status: 'failed', error: error?.message ?? 'Status update failed' });
+      },
+    });
+  }
+
+  private setMutation(orderId: string, mutation: OrderMutationState): void {
+    this.mutations.update(mutations => ({ ...mutations, [orderId]: mutation }));
+  }
+
+  private clearMutation(orderId: string): void {
+    this.mutations.update(mutations => {
+      if (!mutations[orderId]) return mutations;
+      const remaining = { ...mutations };
+      delete remaining[orderId];
+      return remaining;
+    });
+  }
+
   private flushQueue(): void {
     const queue = [...this.operationQueue()];
     this.syncing.set(true);
@@ -115,7 +177,10 @@ export class OrderStore {
           if (operation === queue[queue.length - 1]) this.syncing.set(false);
         }),
         catchError(() => EMPTY),
-      ).subscribe(() => this.operationQueue.update(items => items.filter(item => item.operationId !== operation.operationId)));
+      ).subscribe(() => {
+        this.operationQueue.update(items => items.filter(item => item.operationId !== operation.operationId));
+        if (this.mutations()[operation.orderId]?.operationId === operation.operationId) this.clearMutation(operation.orderId);
+      });
     });
   }
 

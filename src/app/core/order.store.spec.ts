@@ -1,5 +1,5 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { NEVER, of, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { MockBackendService } from './mock-backend.service';
@@ -31,6 +31,48 @@ describe('OrderStore', () => {
     store.advanceStatus(order.id);
     expect(store.orders().find(item => item.id === order.id)!.status).toBe('Preparing');
     expect(backend.updateStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks an order while its status update is pending', () => {
+    const response = new Subject<{ orderId: string; status: 'Preparing'; operationId: string }>();
+    backend.updateStatus.and.returnValue(response);
+
+    store.advanceStatus('1049');
+    store.advanceStatus('1049');
+
+    expect(backend.updateStatus).toHaveBeenCalledTimes(1);
+    expect(store.mutationFor('1049')?.status).toBe('pending');
+    response.next({ orderId: '1049', status: 'Preparing', operationId: 'ack' });
+    response.complete();
+    expect(store.mutationFor('1049')).toBeNull();
+  });
+
+  it('rolls back a failed optimistic update and succeeds on retry', () => {
+    backend.updateStatus.and.returnValues(
+      throwError(() => new Error('network unavailable')),
+      of({ orderId: '1049', status: 'Preparing', operationId: 'retry' }),
+    );
+
+    store.advanceStatus('1049');
+    expect(store.orders().find(order => order.id === '1049')!.status).toBe('Received');
+    expect(store.mutationFor('1049')).toEqual(jasmine.objectContaining({ status: 'failed', error: 'network unavailable' }));
+
+    store.retryStatusUpdate('1049');
+    expect(store.orders().find(order => order.id === '1049')!.status).toBe('Preparing');
+    expect(store.mutationFor('1049')).toBeNull();
+    expect(backend.updateStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let a stale failed request roll back a newer live event', () => {
+    const response = new Subject<{ orderId: string; status: 'Preparing'; operationId: string }>();
+    backend.updateStatus.and.returnValue(response);
+    store.advanceStatus('1049');
+
+    store.ingestLiveEvent({ type: 'order.updated', orderId: '1049', changes: { status: 'Ready' }, version: 3 });
+    response.error(new Error('late failure'));
+
+    expect(store.orders().find(order => order.id === '1049')!.status).toBe('Ready');
+    expect(store.mutationFor('1049')).toBeNull();
   });
 
   it('queues offline actions and synchronizes on reconnect', fakeAsync(() => {

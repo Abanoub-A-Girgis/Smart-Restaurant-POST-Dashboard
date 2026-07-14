@@ -85,8 +85,19 @@
                 @else { <p>Get a contextual recommendation for this order.</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">✦ Analyze order</button> }
               </div>
               <div class="card-actions">
-                @if (nextStatus(order.status); as next) { <button (click)="$event.stopPropagation(); store.advanceStatus(order.id)">Mark as {{ next }} <span>→</span></button> }
-                @else { <span class="complete">✓ Complete</span> }
+                @if (store.mutationFor(order.id); as mutation) {
+                  @if (mutation.status === 'failed') {
+                    <div class="mutation-error" role="alert"><b>Update failed</b><span>{{ mutation.error }}</span></div>
+                    <button class="retry-status" (click)="$event.stopPropagation(); store.retryStatusUpdate(order.id)">↻ Retry {{ mutation.targetStatus }}</button>
+                  } @else {
+                    <button class="sync-action" disabled [attr.aria-label]="mutation.status === 'queued' ? 'Status update queued offline' : 'Updating order status'">
+                      <i></i>{{ mutation.status === 'queued' ? 'Queued offline' : 'Updating…' }}
+                    </button>
+                  }
+                } @else {
+                  @if (nextStatus(order.status); as next) { <button (click)="$event.stopPropagation(); store.advanceStatus(order.id)">Mark as {{ next }} <span>→</span></button> }
+                  @else { <span class="complete">✓ Complete</span> }
+                }
                 <button class="more" aria-label="More order actions">•••</button>
               </div>
             </article>

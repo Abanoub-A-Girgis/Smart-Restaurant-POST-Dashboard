@@ -1,12 +1,14 @@
 import { Injectable } from '@angular/core';
 import { concat, defer, Observable, of, throwError, timer } from 'rxjs';
-import { delay, map, mergeMap } from 'rxjs/operators';
+import { delay, mergeMap } from 'rxjs/operators';
 import { AiRecommendation, OrderStatus, PendingOperation } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class MockBackendService {
   updateStatus(orderId: string, status: OrderStatus, operationId: string): Observable<{ orderId: string; status: OrderStatus; operationId: string }> {
-    return timer(350 + Math.random() * 450).pipe(map(() => ({ orderId, status, operationId })));
+    return timer(350 + Math.random() * 450).pipe(mergeMap(() => Math.random() < .18
+      ? throwError(() => new Error('Status update could not be confirmed'))
+      : of({ orderId, status, operationId })));
   }
 
   syncOperation(operation: PendingOperation): Observable<PendingOperation> {
