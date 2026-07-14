@@ -1,0 +1,35 @@
+import { Injectable } from '@angular/core';
+import { concat, defer, Observable, of, throwError, timer } from 'rxjs';
+import { delay, map, mergeMap } from 'rxjs/operators';
+import { AiRecommendation, OrderStatus, PendingOperation } from './models';
+
+@Injectable({ providedIn: 'root' })
+export class MockBackendService {
+  updateStatus(orderId: string, status: OrderStatus, operationId: string): Observable<{ orderId: string; status: OrderStatus; operationId: string }> {
+    return timer(350 + Math.random() * 450).pipe(map(() => ({ orderId, status, operationId })));
+  }
+
+  syncOperation(operation: PendingOperation): Observable<PendingOperation> {
+    return defer(() => Math.random() < .22
+      ? throwError(() => new Error('Temporary sync failure'))
+      : of(operation).pipe(delay(180)));
+  }
+
+  streamRecommendation(orderId: string, attempt: number): Observable<Partial<AiRecommendation>> {
+    const content = Number(orderId) % 2
+      ? 'Add a cold drink to improve basket value. The meal currently has no beverage.'
+      : 'Delivery traffic is elevated. Confirm the courier handoff within eight minutes.';
+    const words = content.split(' ');
+    if (attempt === 1 && Number(orderId) % 5 === 3) {
+      return timer(650).pipe(mergeMap(() => throwError(() => new Error('Assistant timed out'))));
+    }
+    return concat(
+      of({ status: 'loading' as const, content: '' }),
+      ...words.map((_, index) => of({
+        status: index === words.length - 1 ? 'success' as const : 'streaming' as const,
+        content: words.slice(0, index + 1).join(' '),
+        kind: Number(orderId) % 2 ? 'upsell' as const : 'risk' as const,
+      }).pipe(delay(index === 0 ? 500 : 60))),
+    );
+  }
+}

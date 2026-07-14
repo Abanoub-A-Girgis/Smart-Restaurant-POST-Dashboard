@@ -1,0 +1,95 @@
+# Sahm Food — Smart Order Workspace
+
+A frontend architecture prototype for a browser-based restaurant POS that combines live order operations, asynchronous AI assistance, kitchen telemetry, high-volume menu search, and offline-safe actions.
+
+## Run locally
+
+Requirements: Node.js 20+ and npm 10+.
+
+```bash
+npm install
+npm start
+```
+
+Open `http://localhost:4200`. Production build and tests:
+
+```bash
+npm run build
+npm test -- --watch=false --browsers=ChromeHeadless
+```
+
+No environment secrets are required. The mock backend runs in the browser. A production deployment would supply API/WebSocket URLs through Angular environment providers.
+
+## Architecture
+
+```text
+src/app/
+├── core/
+│   ├── models.ts                 # Typed domain contracts and state machines
+│   ├── mock-data.ts              # Orders and a 400+ item search corpus
+│   ├── mock-backend.service.ts   # Latency, failures, streaming and command simulation
+│   ├── connectivity.service.ts   # Browser/simulated connectivity signal
+│   ├── order.store.ts            # Normalized entities, selectors, optimistic queue
+│   └── search.store.ts           # Debounce, filtering, keyboard focus, recent history
+├── features/workspace/
+│   └── workspace.component.*     # Lazy, standalone presentation shell
+├── app.routes.ts                 # Feature lazy-loading boundary
+└── app.config.ts
+```
+
+The dependency direction is `feature UI → store/facade → typed backend contract`. Components express user intent and render selectors; status transitions, persistence, retry behavior, and live-event reconciliation remain outside the component.
+
+## State management choice
+
+Angular Signals hold synchronous client state and fine-grained computed selectors. RxJS models time and concurrency: debounced input, simulated server latency, cancellable AI streams, errors, and retry. This avoids a global action/reducer framework for a prototype while retaining a clean migration path: store methods are already commands and computed values are selectors.
+
+Trade-offs:
+
+- Signals are concise and work naturally with `OnPush`, but this hand-built store does not provide NgRx DevTools, action history, or effects conventions.
+- Normalized order entities preserve object identity for unaffected records and make targeted patches cheap.
+- For hundreds of branches and a larger team, the same domain boundary could move to NgRx Signal Store or NgRx without changing presentation contracts.
+
+## Behavior demonstrated
+
+- Live order filtering and immutable status transitions across the full workflow.
+- Simulated telemetry every seven seconds adjusts kitchen load and order priority.
+- AI requests show idle, loading, token streaming, success, failure, and retry states. A new request cancels the prior stream for that order.
+- Product search uses a 180 ms debounce, category predicates, capped rendering, highlighted matches, wrapping arrow-key navigation, Enter/Escape behavior, and persisted recent searches.
+- Status commands update optimistically. When offline, idempotency keys and semantic duplicate checks prevent repeated commands; pending operations persist in `localStorage` and retry after reconnection.
+- Empty, loading, degraded, disconnected, and error states are visible without blocking the main workflow.
+
+## Performance and resilience
+
+- `ChangeDetectionStrategy.OnPush` plus Signals limits change detection work.
+- Normalized entities and immutable targeted updates keep stable references.
+- Lazy-loaded standalone feature keeps the initial route boundary explicit.
+- Search limits DOM results instead of rendering the entire dataset; production could add CDK virtual scroll for long browse lists.
+- AI streams are scoped per order and cancelled with `takeUntil`, preventing stale responses and subscription leaks.
+- Offline operations use unique operation IDs, persistent recovery, bounded retry, and removal only after acknowledgement.
+- Angular event coalescing is enabled globally.
+
+## Testing
+
+The Jasmine tests cover:
+
+- debouncing, category filtering, keyboard wraparound, and recent-search persistence;
+- optimistic order transitions and backend dispatch;
+- offline queue creation, reconnection, retry pipeline, and drain behavior;
+- AI streaming completion and failure state transitions;
+- root component/router behavior.
+
+## Assumptions and limitations
+
+- Currency is shown in USD for demonstration; production formatting would be branch-configured.
+- Authentication, permissions, payment capture, printers, and real ticket creation are outside the requested frontend prototype.
+- The local mock intentionally uses probabilistic sync failures. AI order `#1053` deterministically fails on its first request so retry can be evaluated.
+- This browser-only queue is suitable for demonstrating recovery. Production should use IndexedDB, server-side idempotency enforcement, conflict/version resolution, observability, and background sync.
+- The live event simulation changes kitchen telemetry. A real implementation would reconcile versioned WebSocket events with a polling fallback and visibility-aware reconnect backoff.
+
+## Future improvements
+
+- Extract backend interfaces and add REST/WebSocket adapters selected by environment providers.
+- Add CDK virtual scrolling and a command palette for the complete menu.
+- Introduce role-based routes for kitchen and support teams.
+- Add Playwright integration tests for reconnect and critical order flows.
+- Add server conflict UI, queue inspection, OpenTelemetry traces, and accessible toast announcements.
