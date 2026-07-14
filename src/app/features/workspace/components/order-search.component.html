@@ -1,0 +1,11 @@
+<div class="search-wrap">
+  <span aria-hidden="true">⌕</span>
+  <input #query type="search" placeholder="Search order ID…" aria-label="Search by order ID"
+    [value]="store.orderQuery()" (input)="store.orderQuery.set(query.value)" />
+  @if (store.orderQuery()) {
+    <button class="search-clear" type="button" aria-label="Clear order search" (click)="store.orderQuery.set(''); query.focus()">×</button>
+  } @else {
+    <kbd aria-hidden="true">⌘ K</kbd>
+  }
+</div>
+<app-order-filters />

@@ -4,7 +4,7 @@ import { OrderStore } from '../../core/order.store';
 import { OrderStatus, STATUS_FLOW } from '../../core/models';
 import { KitchenMonitorComponent } from './components/kitchen-monitor.component';
 import { OrderCardComponent } from './components/order-card.component';
-import { ProductSearchComponent } from './components/product-search.component';
+import { OrderSearchComponent } from './components/order-search.component';
 import { NewOrderDialogComponent } from './components/new-order-dialog.component';
 import { OrderDetailsDrawerComponent } from './components/order-details-drawer.component';
 import { ToastRegionComponent } from './components/toast-region.component';
@@ -13,7 +13,7 @@ import { OrderDraftStore } from './order-draft.store';
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [DatePipe, KitchenMonitorComponent, NewOrderDialogComponent, OrderCardComponent, OrderDetailsDrawerComponent, ProductSearchComponent, ToastRegionComponent],
+  imports: [DatePipe, KitchenMonitorComponent, NewOrderDialogComponent, OrderCardComponent, OrderDetailsDrawerComponent, OrderSearchComponent, ToastRegionComponent],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

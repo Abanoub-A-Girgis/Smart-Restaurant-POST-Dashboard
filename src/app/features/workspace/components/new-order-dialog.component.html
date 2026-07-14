@@ -8,7 +8,7 @@
       <div class="cart-lines">
         @for (line of draft.lines(); track line.product.id) {
           <div><span><b>{{ line.product.name }}</b><small>{{ line.product.price | currency }} each</small></span><div><button (click)="draft.changeQuantity(line.product.id, -1)">−</button><b>{{ line.quantity }}</b><button (click)="draft.changeQuantity(line.product.id, 1)">＋</button></div><strong>{{ line.product.price * line.quantity | currency }}</strong></div>
-        } @empty { <p>Add items from Quick add or use menu search.</p> }
+        } @empty { <p>Add items from Quick add to build this order.</p> }
       </div>
       <footer><div><span>{{ draft.itemCount() }} items</span><strong>{{ draft.total() | currency }}</strong></div><button class="secondary" (click)="draft.close()">Save for later</button><button class="place-order" (click)="placeOrder()">Place order</button></footer>
     </section>

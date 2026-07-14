@@ -55,6 +55,18 @@ describe('OrderStore', () => {
     expect(store.selectedPriority()).toBe('All');
   });
 
+  it('filters orders by ID with or without a leading hash', () => {
+    store.orderQuery.set('#1049');
+    expect(store.visibleOrders().map(order => order.id)).toEqual(['1049']);
+
+    store.orderQuery.set('105');
+    expect(store.visibleOrders().length).toBeGreaterThan(1);
+    expect(store.visibleOrders().every(order => order.id.includes('105'))).toBeTrue();
+
+    store.orderQuery.set('missing-order');
+    expect(store.visibleOrders()).toEqual([]);
+  });
+
   it('locks an order while its status update is pending', () => {
     const response = new Subject<{ orderId: string; status: 'Preparing'; operationId: string }>();
     backend.updateStatus.and.returnValue(response);

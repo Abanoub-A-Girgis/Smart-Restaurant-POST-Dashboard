@@ -26,6 +26,7 @@ export class OrderStore {
   readonly selectedStatus = signal<OrderStatus | 'All'>('All');
   readonly selectedChannel = signal<OrderChannel | 'All'>('All');
   readonly selectedPriority = signal<Priority | 'All'>('All');
+  readonly orderQuery = signal('');
   readonly selectedOrderId = signal<string | null>(null);
   readonly initialLoading = signal(true);
   readonly kitchenLoad = signal(78);
@@ -42,10 +43,12 @@ export class OrderStore {
     const status = this.selectedStatus();
     const channel = this.selectedChannel();
     const priority = this.selectedPriority();
+    const orderQuery = this.orderQuery().trim().replace(/^#/, '').toLocaleLowerCase();
     return this.orders().filter(order =>
       (status === 'All' || order.status === status) &&
       (channel === 'All' || order.channel === channel) &&
-      (priority === 'All' || order.priority === priority)
+      (priority === 'All' || order.priority === priority) &&
+      (!orderQuery || order.id.toLocaleLowerCase().includes(orderQuery))
     );
   });
   readonly counts = computed(() => Object.fromEntries(STATUS_FLOW.map(status => [status, this.orders().filter(order => order.status === status).length])) as Record<OrderStatus, number>);
