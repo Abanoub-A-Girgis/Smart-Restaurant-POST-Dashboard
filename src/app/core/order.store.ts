@@ -1,13 +1,18 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, concatMap, EMPTY, finalize, retry, Subject, takeUntil } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { INITIAL_ORDERS } from './mock-data';
 import { KitchenStation, Order, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
 import { MockBackendService } from './mock-backend.service';
+import { LiveOrderEventsService } from './live-order-events.service';
+import { LiveOrderEvent } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class OrderStore {
   private readonly backend = inject(MockBackendService);
+  private readonly liveEvents = inject(LiveOrderEventsService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly connectivity = inject(ConnectivityService);
   private readonly entities = signal<Record<string, Order>>(Object.fromEntries(INITIAL_ORDERS.map(order => [order.id, order])));
   private readonly orderIds = signal(INITIAL_ORDERS.map(order => order.id));
@@ -38,11 +43,28 @@ export class OrderStore {
       localStorage?.setItem('sahm-pending-operations', JSON.stringify(this.operationQueue()));
       if (this.connectivity.online() && this.operationQueue().length && !this.syncing()) this.flushQueue();
     });
+    this.liveEvents.stream(() => this.orders()).pipe(
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(event => this.ingestLiveEvent(event));
     this.startLiveSimulation();
   }
 
   setFilter(status: OrderStatus | 'All'): void { this.selectedStatus.set(status); }
   selectOrder(id: string | null): void { this.selectedOrderId.set(id); }
+
+  ingestLiveEvent(event: LiveOrderEvent): void {
+    if (event.type === 'order.created') {
+      if (this.entities()[event.order.id]) return;
+      this.entities.update(entities => ({ ...entities, [event.order.id]: event.order }));
+      this.orderIds.update(ids => [event.order.id, ...ids].slice(0, 40));
+      this.lastUpdated.set(new Date());
+      return;
+    }
+
+    const current = this.entities()[event.orderId];
+    if (!current || event.version <= current.version) return;
+    this.patchOrder(event.orderId, { ...event.changes, version: event.version });
+  }
 
   advanceStatus(orderId: string): void {
     const current = this.entities()[orderId];

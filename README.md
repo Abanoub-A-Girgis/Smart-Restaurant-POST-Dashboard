@@ -28,6 +28,7 @@ src/app/
 │   ├── models.ts                 # Typed domain contracts and state machines
 │   ├── mock-data.ts              # Orders and a 400+ item search corpus
 │   ├── mock-backend.service.ts   # Latency, failures, streaming and command simulation
+│   ├── live-order-events.service.ts # Random incoming orders and versioned updates
 │   ├── connectivity.service.ts   # Browser/simulated connectivity signal
 │   ├── order.store.ts            # Normalized entities, selectors, optimistic queue
 │   └── search.store.ts           # Debounce, filtering, keyboard focus, recent history
@@ -51,7 +52,7 @@ Trade-offs:
 
 ## Behavior demonstrated
 
-- Live order filtering and immutable status transitions across the full workflow.
+- Live order filtering, randomly generated incoming orders, and immutable versioned status transitions across the full workflow.
 - Simulated telemetry every seven seconds adjusts kitchen load and order priority.
 - AI requests show idle, loading, token streaming, success, failure, and retry states. A new request cancels the prior stream for that order.
 - Product search uses a 180 ms debounce, category predicates, capped rendering, highlighted matches, wrapping arrow-key navigation, Enter/Escape behavior, and persisted recent searches.
@@ -84,7 +85,7 @@ The Jasmine tests cover:
 - Authentication, permissions, payment capture, printers, and real ticket creation are outside the requested frontend prototype.
 - The local mock intentionally uses probabilistic sync failures. AI order `#1053` deterministically fails on its first request so retry can be evaluated.
 - This browser-only queue is suitable for demonstrating recovery. Production should use IndexedDB, server-side idempotency enforcement, conflict/version resolution, observability, and background sync.
-- The live event simulation changes kitchen telemetry. A real implementation would reconcile versioned WebSocket events with a polling fallback and visibility-aware reconnect backoff.
+- The live event simulation produces random orders and versioned updates alongside kitchen telemetry. A real implementation would use a WebSocket adapter with polling fallback and visibility-aware reconnect backoff.
 
 ## Future improvements
 

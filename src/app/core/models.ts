@@ -53,4 +53,8 @@ export interface PendingOperation {
   attempts: number;
 }
 
+export type LiveOrderEvent =
+  | { type: 'order.created'; order: Order }
+  | { type: 'order.updated'; orderId: string; changes: Partial<Pick<Order, 'status' | 'priority'>>; version: number };
+
 export const STATUS_FLOW: OrderStatus[] = ['Received', 'Preparing', 'Ready', 'Delivered', 'Completed'];

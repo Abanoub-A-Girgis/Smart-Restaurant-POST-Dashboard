@@ -1,11 +1,13 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
+import { LiveOrderEventsService } from './live-order-events.service';
 import { MockBackendService } from './mock-backend.service';
 import { OrderStore } from './order.store';
 
 describe('OrderStore', () => {
   const backend = jasmine.createSpyObj<MockBackendService>('MockBackendService', ['updateStatus', 'syncOperation', 'streamRecommendation']);
+  const liveEvents = jasmine.createSpyObj<LiveOrderEventsService>('LiveOrderEventsService', ['stream']);
   let store: OrderStore;
 
   beforeEach(() => {
@@ -15,7 +17,11 @@ describe('OrderStore', () => {
     backend.streamRecommendation.calls.reset();
     backend.updateStatus.and.returnValue(of({ orderId: '1049', status: 'Preparing', operationId: 'test' }));
     backend.syncOperation.and.callFake(operation => of(operation));
-    TestBed.configureTestingModule({ providers: [{ provide: MockBackendService, useValue: backend }] });
+    liveEvents.stream.and.returnValue(NEVER);
+    TestBed.configureTestingModule({ providers: [
+      { provide: MockBackendService, useValue: backend },
+      { provide: LiveOrderEventsService, useValue: liveEvents },
+    ] });
     store = TestBed.inject(OrderStore);
   });
 
@@ -51,4 +57,24 @@ describe('OrderStore', () => {
     expect(store.orders().find(order => order.id === '1052')!.ai).toEqual(jasmine.objectContaining({ status: 'error', content: 'timeout' }));
   });
 
+  it('ingests new live orders once and applies only newer status events', () => {
+    const incoming = {
+      ...store.orders()[0],
+      id: '2001',
+      customer: 'Live Customer',
+      status: 'Received' as const,
+      version: 1,
+    };
+    const startingCount = store.orders().length;
+
+    store.ingestLiveEvent({ type: 'order.created', order: incoming });
+    store.ingestLiveEvent({ type: 'order.created', order: incoming });
+    expect(store.orders().length).toBe(startingCount + 1);
+    expect(store.orders()[0].id).toBe('2001');
+
+    store.ingestLiveEvent({ type: 'order.updated', orderId: '2001', changes: { status: 'Preparing' }, version: 2 });
+    store.ingestLiveEvent({ type: 'order.updated', orderId: '2001', changes: { status: 'Received' }, version: 1 });
+    expect(store.orders()[0].status).toBe('Preparing');
+    expect(store.orders()[0].version).toBe(2);
+  });
 });
