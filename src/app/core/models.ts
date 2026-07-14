@@ -49,6 +49,8 @@ export interface PendingOperation {
   operationId: string;
   orderId: string;
   targetStatus: OrderStatus;
+  previousStatus: OrderStatus;
+  baseVersion: number;
   createdAt: number;
   attempts: number;
 }
@@ -59,6 +61,15 @@ export interface OrderMutationState {
   previousStatus: OrderStatus;
   targetStatus: OrderStatus;
   baseVersion: number;
+  origin: 'online' | 'offline';
+  error?: string;
+}
+
+export interface OfflineSyncState {
+  status: 'idle' | 'syncing' | 'failed';
+  total: number;
+  completed: number;
+  currentOrderId?: string;
   error?: string;
 }
 

@@ -1,6 +1,10 @@
 <div class="shell">
   @if (!store.connectivity.online()) {
     <div class="offline" role="status"><span>●</span> You’re offline — actions will sync when connection returns <b>{{ store.pendingCount() }} pending</b></div>
+  } @else if (store.offlineSync().status === 'syncing') {
+    <div class="offline sync-notice" role="status"><span>↻</span> Synchronizing offline actions <b>{{ store.offlineSync().completed }}/{{ store.offlineSync().total }}</b></div>
+  } @else if (store.offlineSync().status === 'failed') {
+    <div class="offline sync-notice sync-failed" role="alert"><span>!</span> {{ store.offlineSync().error }} <b>{{ store.pendingCount() }} pending</b><button (click)="store.retryOfflineSync()">Retry sync</button></div>
   }
 
   <aside class="sidebar" aria-label="Primary navigation">

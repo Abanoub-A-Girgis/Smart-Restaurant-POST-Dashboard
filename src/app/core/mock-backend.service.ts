@@ -5,6 +5,8 @@ import { AiRecommendation, OrderStatus, PendingOperation } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class MockBackendService {
+  private readonly processedOperations = new Map<string, PendingOperation>();
+
   updateStatus(orderId: string, status: OrderStatus, operationId: string): Observable<{ orderId: string; status: OrderStatus; operationId: string }> {
     return timer(350 + Math.random() * 450).pipe(mergeMap(() => Math.random() < .18
       ? throwError(() => new Error('Status update could not be confirmed'))
@@ -12,10 +14,16 @@ export class MockBackendService {
   }
 
   syncOperation(operation: PendingOperation): Observable<PendingOperation> {
-    return defer(() => Math.random() < .22
-      ? throwError(() => new Error('Temporary sync failure'))
-      : of(operation).pipe(delay(180)));
+    return defer(() => {
+      const existing = this.processedOperations.get(operation.operationId);
+      if (existing) return of(existing).pipe(delay(40));
+      if (Math.random() < .22) return throwError(() => new Error('Temporary sync failure'));
+      this.processedOperations.set(operation.operationId, operation);
+      return of(operation).pipe(delay(180));
+    });
   }
+
+  processedOperationCount(): number { return this.processedOperations.size; }
 
   streamRecommendation(orderId: string, attempt: number): Observable<Partial<AiRecommendation>> {
     const content = Number(orderId) % 2

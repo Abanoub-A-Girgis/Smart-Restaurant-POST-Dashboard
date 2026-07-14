@@ -1,8 +1,9 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { MockBackendService } from './mock-backend.service';
+import { PendingOperation } from './models';
 import { OrderStore } from './order.store';
 
 describe('OrderStore', () => {
@@ -84,6 +85,56 @@ describe('OrderStore', () => {
     tick();
     expect(backend.syncOperation).toHaveBeenCalled();
     expect(store.pendingCount()).toBe(0);
+  }));
+
+  it('synchronizes queued operations sequentially', fakeAsync(() => {
+    const first = new Subject<PendingOperation>();
+    const second = new Subject<PendingOperation>();
+    backend.syncOperation.and.returnValues(first, second);
+    store.connectivity.simulate(false);
+    store.advanceStatus('1049');
+    store.advanceStatus('1053');
+
+    store.connectivity.simulate(true);
+    TestBed.flushEffects();
+    expect(backend.syncOperation).toHaveBeenCalledTimes(1);
+    expect(store.offlineSync()).toEqual(jasmine.objectContaining({ status: 'syncing', total: 2, completed: 0 }));
+
+    first.next(backend.syncOperation.calls.argsFor(0)[0]);
+    first.complete();
+    tick();
+    expect(backend.syncOperation).toHaveBeenCalledTimes(2);
+    expect(store.offlineSync().completed).toBe(1);
+
+    second.next(backend.syncOperation.calls.argsFor(1)[0]);
+    second.complete();
+    tick();
+    expect(store.pendingCount()).toBe(0);
+    expect(store.offlineSync().status).toBe('idle');
+  }));
+
+  it('stops after bounded exponential retries and supports manual recovery', fakeAsync(() => {
+    let attempts = 0;
+    backend.syncOperation.and.returnValue(new Observable<PendingOperation>(subscriber => {
+      attempts++;
+      subscriber.error(new Error('still offline'));
+    }));
+    store.connectivity.simulate(false);
+    store.advanceStatus('1049');
+    store.connectivity.simulate(true);
+    TestBed.flushEffects();
+
+    tick(1750);
+    expect(attempts).toBe(4);
+    expect(store.pendingCount()).toBe(1);
+    expect(store.offlineSync()).toEqual(jasmine.objectContaining({ status: 'failed', error: 'still offline' }));
+    expect(store.mutationFor('1049')?.status).toBe('failed');
+
+    backend.syncOperation.and.callFake(operation => of(operation));
+    store.retryOfflineSync();
+    tick();
+    expect(store.pendingCount()).toBe(0);
+    expect(store.offlineSync().status).toBe('idle');
   }));
 
   it('moves AI through streaming success and exposes errors for retry', () => {

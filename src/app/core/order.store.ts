@@ -1,9 +1,9 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, concatMap, EMPTY, finalize, retry, Subject, takeUntil } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, finalize, from, retry, Subject, takeUntil, throwError, timer } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { INITIAL_ORDERS } from './mock-data';
-import { KitchenStation, Order, OrderMutationState, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
+import { KitchenStation, OfflineSyncState, Order, OrderMutationState, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
 import { MockBackendService } from './mock-backend.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { LiveOrderEvent } from './models';
@@ -19,7 +19,7 @@ export class OrderStore {
   private readonly aiCancellation = new Map<string, Subject<void>>();
   private readonly operationQueue = signal<PendingOperation[]>(this.restoreQueue());
   private readonly mutations = signal<Record<string, OrderMutationState>>({});
-  private readonly syncing = signal(false);
+  private readonly offlineSyncState = signal<OfflineSyncState>({ status: 'idle', total: 0, completed: 0 });
 
   readonly selectedStatus = signal<OrderStatus | 'All'>('All');
   readonly selectedOrderId = signal<string | null>(null);
@@ -31,6 +31,7 @@ export class OrderStore {
   ]);
   readonly lastUpdated = signal(new Date());
   readonly pendingCount = computed(() => this.operationQueue().length);
+  readonly offlineSync = this.offlineSyncState.asReadonly();
   readonly orders = computed(() => this.orderIds().map(id => this.entities()[id]));
   readonly visibleOrders = computed(() => {
     const filter = this.selectedStatus();
@@ -40,9 +41,10 @@ export class OrderStore {
   readonly selectedOrder = computed(() => this.selectedOrderId() ? this.entities()[this.selectedOrderId()!] : null);
 
   constructor() {
+    this.restoreQueuedMutations();
     effect(() => {
       localStorage?.setItem('sahm-pending-operations', JSON.stringify(this.operationQueue()));
-      if (this.connectivity.online() && this.operationQueue().length && !this.syncing()) this.flushQueue();
+      if (this.connectivity.online() && this.operationQueue().length && this.offlineSyncState().status === 'idle') this.flushQueue();
     });
     this.liveEvents.stream(() => this.orders()).pipe(
       takeUntilDestroyed(this.destroyRef),
@@ -85,12 +87,16 @@ export class OrderStore {
       previousStatus: current.status,
       targetStatus: next,
       baseVersion: current.version,
+      origin: this.connectivity.online() ? 'online' : 'offline',
     };
     this.setMutation(orderId, mutation);
     this.patchOrder(orderId, { status: next, version: current.version + 1 });
     if (!this.connectivity.online()) {
       if (!this.operationQueue().some(op => op.orderId === orderId && op.targetStatus === next)) {
-        this.operationQueue.update(queue => [...queue, { operationId, orderId, targetStatus: next, createdAt: Date.now(), attempts: 0 }]);
+        this.operationQueue.update(queue => [...queue, {
+          operationId, orderId, targetStatus: next, previousStatus: current.status,
+          baseVersion: current.version, createdAt: Date.now(), attempts: 0,
+        }]);
       }
       return;
     }
@@ -100,7 +106,12 @@ export class OrderStore {
   retryStatusUpdate(orderId: string): void {
     const failed = this.mutations()[orderId];
     const current = this.entities()[orderId];
-    if (!failed || failed.status !== 'failed' || !current || current.status !== failed.previousStatus) return;
+    if (!failed || failed.status !== 'failed') return;
+    if (failed.origin === 'offline') {
+      this.retryOfflineSync();
+      return;
+    }
+    if (!current || current.status !== failed.previousStatus) return;
     const mutation: OrderMutationState = {
       ...failed,
       status: 'pending',
@@ -110,6 +121,18 @@ export class OrderStore {
     this.setMutation(orderId, mutation);
     this.patchOrder(orderId, { status: mutation.targetStatus, version: current.version + 1 });
     this.sendStatusUpdate(orderId, mutation);
+  }
+
+  retryOfflineSync(): void {
+    if (!this.connectivity.online() || !this.operationQueue().length || this.offlineSyncState().status === 'syncing') return;
+    this.operationQueue().forEach(operation => {
+      const mutation = this.mutations()[operation.orderId];
+      if (mutation?.operationId === operation.operationId) {
+        this.setMutation(operation.orderId, { ...mutation, status: 'queued', error: undefined });
+      }
+    });
+    this.offlineSyncState.set({ status: 'idle', total: 0, completed: 0 });
+    this.flushQueue();
   }
 
   requestRecommendation(orderId: string): void {
@@ -169,24 +192,66 @@ export class OrderStore {
 
   private flushQueue(): void {
     const queue = [...this.operationQueue()];
-    this.syncing.set(true);
-    queue.forEach(operation => {
-      this.backend.syncOperation(operation).pipe(
-        retry({ count: 2, delay: 300 }),
-        finalize(() => {
-          if (operation === queue[queue.length - 1]) this.syncing.set(false);
-        }),
-        catchError(() => EMPTY),
-      ).subscribe(() => {
+    if (!queue.length || !this.connectivity.online() || this.offlineSyncState().status !== 'idle') return;
+    this.offlineSyncState.set({ status: 'syncing', total: queue.length, completed: 0 });
+
+    from(queue).pipe(
+      concatMap(operation => defer(() => {
+        if (!this.connectivity.online()) return throwError(() => new Error('Connection lost during synchronization'));
+        this.offlineSyncState.update(state => ({ ...state, currentOrderId: operation.orderId }));
+        const mutation = this.mutations()[operation.orderId];
+        if (mutation?.operationId === operation.operationId) {
+          this.setMutation(operation.orderId, { ...mutation, status: 'pending', error: undefined });
+        }
+        return this.backend.syncOperation(operation).pipe(
+          retry({ count: 3, delay: (_error, retryCount) => timer(250 * 2 ** (retryCount - 1)) }),
+        );
+      }).pipe(
+        catchError(error => throwError(() => ({ operation, error }))),
+      )),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: operation => {
         this.operationQueue.update(items => items.filter(item => item.operationId !== operation.operationId));
         if (this.mutations()[operation.orderId]?.operationId === operation.operationId) this.clearMutation(operation.orderId);
-      });
+        this.offlineSyncState.update(state => ({ ...state, completed: state.completed + 1 }));
+      },
+      error: failure => {
+        const operation = failure.operation as PendingOperation;
+        const message = failure.error?.message ?? 'Offline synchronization failed';
+        this.operationQueue.update(items => items.map(item => item.operationId === operation.operationId
+          ? { ...item, attempts: item.attempts + 4 }
+          : item));
+        const mutation = this.mutations()[operation.orderId];
+        if (mutation?.operationId === operation.operationId) {
+          this.setMutation(operation.orderId, { ...mutation, status: 'failed', error: message });
+        }
+        this.offlineSyncState.update(state => ({ ...state, status: 'failed', currentOrderId: operation.orderId, error: message }));
+      },
+      complete: () => this.offlineSyncState.set({ status: 'idle', total: 0, completed: 0 }),
     });
   }
 
   private restoreQueue(): PendingOperation[] {
     try { return JSON.parse(localStorage?.getItem('sahm-pending-operations') ?? '[]'); }
     catch { return []; }
+  }
+
+  private restoreQueuedMutations(): void {
+    this.operationQueue().forEach(operation => {
+      const order = this.entities()[operation.orderId];
+      if (!order) return;
+      const targetIndex = STATUS_FLOW.indexOf(operation.targetStatus);
+      const previousStatus = operation.previousStatus ?? STATUS_FLOW[Math.max(0, targetIndex - 1)];
+      const baseVersion = operation.baseVersion ?? order.version;
+      if (STATUS_FLOW.indexOf(order.status) < targetIndex) {
+        this.entities.update(entities => ({ ...entities, [order.id]: { ...order, status: operation.targetStatus, version: baseVersion + 1 } }));
+      }
+      this.setMutation(order.id, {
+        status: 'queued', operationId: operation.operationId, previousStatus,
+        targetStatus: operation.targetStatus, baseVersion, origin: 'offline',
+      });
+    });
   }
 
   private startLiveSimulation(): void {

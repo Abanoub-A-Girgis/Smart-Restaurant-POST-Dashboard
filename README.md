@@ -68,6 +68,8 @@ Trade-offs:
 - Search limits DOM results instead of rendering the entire dataset; production could add CDK virtual scroll for long browse lists.
 - AI streams are scoped per order and cancelled with `takeUntil`, preventing stale responses and subscription leaks.
 - Offline operations use unique operation IDs, persistent recovery, bounded retry, and removal only after acknowledgement.
+- Reconnection drains commands sequentially with exponential backoff. A failed batch stops in place, retains attempt metadata, and exposes manual retry instead of entering an automatic retry loop.
+- The mock server records processed operation IDs, so repeated delivery returns the original acknowledgement without applying a command twice.
 - Angular event coalescing is enabled globally.
 
 ## Testing
