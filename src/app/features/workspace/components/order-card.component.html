@@ -1,0 +1,10 @@
+<article class="order-card" [class.urgent]="order.priority === 'urgent'" (click)="store.selectOrder(order.id)">
+  <div class="order-main">
+    <div class="order-top"><div><strong>#{{ order.id }}</strong><span class="channel" [class.delivery]="order.channel === 'Delivery'" [class.online]="order.channel === 'Online'">{{ order.channel }}</span><span class="priority" [class.normal]="order.priority === 'normal'">{{ order.priority }}</span></div><time>{{ minutesAgo(order.createdAt) }} min ago</time></div>
+    <h3>{{ order.customer }}</h3>
+    <p>@for (item of order.items; track item.name; let last = $last) { {{ item.quantity }}× {{ item.name }}{{ last ? '' : ' ·' }} }</p>
+    <div class="order-bottom"><strong>{{ order.total | currency }}</strong><span>{{ order.items.length }} items</span><div class="progress" [attr.aria-label]="'Order status ' + order.status"><i [style.width.%]="(statuses.indexOf(order.status) + 1) * 20"></i></div><b class="status">{{ order.status }}</b></div>
+  </div>
+  <div app-ai-recommendation [order]="order"></div>
+  <div app-order-status-control [order]="order"></div>
+</article>

@@ -33,12 +33,20 @@ src/app/
 │   ├── order.store.ts            # Normalized entities, selectors, optimistic queue
 │   └── search.store.ts           # Debounce, filtering, keyboard focus, recent history
 ├── features/workspace/
-│   └── workspace.component.*     # Lazy, standalone presentation shell
+│   ├── workspace.component.*     # Lazy composition shell and top-level filtering
+│   └── components/
+│       ├── product-search.*      # Search interaction and keyboard ownership
+│       ├── order-card.*          # Per-order presentation boundary
+│       ├── ai-recommendation.*   # AI state rendering and controls
+│       ├── order-status-control.*# Optimistic mutation controls
+│       └── kitchen-monitor.*     # Reactive station telemetry
 ├── app.routes.ts                 # Feature lazy-loading boundary
 └── app.config.ts
 ```
 
 The dependency direction is `feature UI → store/facade → typed backend contract`. Components express user intent and render selectors; status transitions, persistence, retry behavior, and live-event reconciliation remain outside the component.
+
+The workspace owns feature composition only. Focused `OnPush` children receive typed order inputs and delegate commands to stores, allowing order, AI, status, search, and kitchen behavior to be tested and evolved independently. The feature stylesheet is intentionally shared at the lazy route boundary to preserve the dashboard design across these presentation components.
 
 ## State management choice
 

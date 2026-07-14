@@ -1,0 +1,14 @@
+<aside class="kitchen-panel" id="kitchen">
+  <div class="section-head"><div><h2>Kitchen load</h2><p>Live capacity monitor</p></div><span class="live"><i></i> Live</span></div>
+  <div class="load-gauge" [style.--load]="store.kitchenLoad() + '%'">
+    <div><strong>{{ store.kitchenLoad() }}%</strong><span>High load</span></div>
+  </div>
+  <div class="capacity"><span>Current capacity</span><b>{{ store.kitchenLoad() > 85 ? 'Near maximum' : 'Busy' }}</b><div><i [style.width.%]="store.kitchenLoad()"></i></div><small>38 of 48 orders capacity</small></div>
+  <div class="station-list"><h3>By station</h3>
+    @for (station of store.stations(); track station.name) {
+      <div class="station"><div><b>{{ station.name }}</b><span>{{ station.active }}/{{ station.capacity }} active</span></div><div class="station-bar"><i [style.width.%]="station.load"></i></div><strong>{{ station.load }}%</strong></div>
+    }
+  </div>
+  <div class="kitchen-alert"><span>⚠</span><div><b>High kitchen load</b><p>Prep times may increase by 8–12 minutes. Priority badges were adjusted automatically.</p></div></div>
+  <button class="view-kitchen">View kitchen dashboard <span>→</span></button>
+</aside>

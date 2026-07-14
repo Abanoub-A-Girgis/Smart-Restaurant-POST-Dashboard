@@ -11,10 +11,7 @@
     <a class="brand" href="/" aria-label="Sahm Food home"><span class="brand-mark">S</span><span>SAHM<span>FOOD</span></span></a>
     <nav>
       <a class="active" href="/" aria-current="page"><span>▦</span> Live orders <b>{{ store.orders().length }}</b></a>
-      <a href="#kitchen"><span>◫</span> Kitchen</a>
-      <a href="#menu"><span>◇</span> Menu</a>
-      <a href="#analytics"><span>↗</span> Analytics</a>
-      <a href="#team"><span>♙</span> Team</a>
+      <a href="#kitchen"><span>◫</span> Kitchen</a><a href="#menu"><span>◇</span> Menu</a><a href="#analytics"><span>↗</span> Analytics</a><a href="#team"><span>♙</span> Team</a>
     </nav>
     <div class="sidebar-foot">
       <div class="branch"><span>BR</span><div><b>Maadi Branch</b><small>Branch #024</small></div><i>⌄</i></div>
@@ -27,8 +24,7 @@
       <div><p class="eyebrow">Friday, 10 July</p><h1>Good evening, Yasmine</h1><p>Here’s what’s happening at Maadi Branch.</p></div>
       <div class="header-actions">
         <button class="connection" (click)="store.connectivity.simulate(!store.connectivity.online())" [class.disconnected]="!store.connectivity.online()"><span></span>{{ store.connectivity.online() ? 'Systems operational' : 'Offline mode' }}</button>
-        <button class="icon-btn" aria-label="Notifications">♢<i></i></button>
-        <button class="new-order">＋ New order</button>
+        <button class="icon-btn" aria-label="Notifications">♢<i></i></button><button class="new-order">＋ New order</button>
       </div>
     </header>
 
@@ -41,96 +37,18 @@
 
     <section class="workspace-grid">
       <div class="orders-panel">
-        <div class="section-head">
-          <div><h2>Live orders</h2><p>Updated {{ store.lastUpdated() | date:'mediumTime' }}</p></div>
-          <div class="tools">
-            <div class="search-wrap">
-              <span>⌕</span><input #query placeholder="Search products…" aria-label="Search products" (focus)="searchOpen = true" (input)="search.input(query.value)" (keydown)="handleSearchKey($event)">
-              <kbd>⌘ K</kbd>
-              @if (searchOpen) {
-                <div class="search-popover" role="listbox">
-                  <div class="category-row">
-                    @for (category of categories; track category) { <button [class.active]="search.category() === category" (click)="search.setCategory(category)">{{ category }}</button> }
-                  </div>
-                  @if (!search.query() && search.recent().length) { <p class="recent-title">Recent searches</p><div class="recent-row">@for (term of search.recent(); track term) { <button (click)="query.value = term; search.input(term)">{{ term }}</button> }</div> }
-                  @for (product of search.results(); track product.id; let index = $index) {
-                    <button class="product-result" [class.selected]="search.activeIndex() === index" (mouseenter)="search.activeIndex.set(index)" (click)="chooseProduct(product)" role="option">
-                      <span class="product-thumb">{{ product.category[0] }}</span><span><b [innerHTML]="search.highlight(product.name)"></b><small>{{ product.category }} · {{ product.available ? 'Available' : 'Unavailable' }}</small></span><strong>{{ product.price | currency }}</strong>
-                    </button>
-                  } @empty { <div class="empty">No menu items match “{{ search.query() }}”</div> }
-                  <footer>↑↓ Navigate <span>↵ Select</span> <span>esc Close</span></footer>
-                </div>
-              }
-            </div>
-            <button class="filter-btn">☷ Filters</button>
-          </div>
-        </div>
-
+        <div class="section-head"><div><h2>Live orders</h2><p>Updated {{ store.lastUpdated() | date:'mediumTime' }}</p></div><app-product-search /></div>
         <div class="tabs" role="tablist">
           @for (filter of filters; track filter) {
             <button role="tab" [attr.aria-selected]="store.selectedStatus() === filter" [class.active]="store.selectedStatus() === filter" (click)="store.setFilter(filter)">{{ filter }} <span>{{ filter === 'All' ? store.orders().length : store.counts()[filter] }}</span></button>
           }
         </div>
-
         <div class="order-list">
-          @for (order of store.visibleOrders(); track order.id) {
-            <article class="order-card" [class.urgent]="order.priority === 'urgent'" (click)="store.selectOrder(order.id)">
-              <div class="order-main">
-                <div class="order-top"><div><strong>#{{ order.id }}</strong><span class="channel" [class.delivery]="order.channel === 'Delivery'" [class.online]="order.channel === 'Online'">{{ order.channel }}</span><span class="priority" [class.normal]="order.priority === 'normal'">{{ order.priority }}</span></div><time>{{ minutesAgo(order.createdAt) }} min ago</time></div>
-                <h3>{{ order.customer }}</h3>
-                <p>@for (item of order.items; track item.name; let last = $last) { {{ item.quantity }}× {{ item.name }}{{ last ? '' : ' ·' }} }</p>
-                <div class="order-bottom"><strong>{{ order.total | currency }}</strong><span>{{ order.items.length }} items</span><div class="progress" [attr.aria-label]="'Order status ' + order.status"><i [style.width.%]="(statuses.indexOf(order.status) + 1) * 20"></i></div><b class="status">{{ order.status }}</b></div>
-              </div>
-              <div class="ai-panel" [class.error]="order.ai.status === 'error'">
-                <div class="ai-title"><span>✦</span><b>AI Assistant</b><i>{{ order.ai.kind || 'insight' }}</i></div>
-                @if (order.ai.status === 'loading') {
-                  <div class="ai-loading"><i></i><i></i><i></i><span>Analyzing this order… · attempt {{ order.ai.attempts }}</span></div>
-                  <div class="ai-actions"><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Restart</button><button (click)="$event.stopPropagation(); store.cancelRecommendation(order.id)">Cancel</button></div>
-                }
-                @else if (order.ai.status === 'streaming') {
-                  <p>{{ order.ai.content }}<span class="cursor"></span></p>
-                  <div class="ai-actions"><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Restart</button><button (click)="$event.stopPropagation(); store.cancelRecommendation(order.id)">Cancel</button></div>
-                }
-                @else if (order.ai.status === 'success') { <p>{{ order.ai.content }}</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Refresh insight</button> }
-                @else if (order.ai.status === 'error') { <p><b>Couldn’t load recommendation.</b> {{ order.ai.content }}</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Retry</button> }
-                @else if (order.ai.status === 'cancelled') { <p>Analysis cancelled. Existing order data was not changed.</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">✦ Analyze again</button> }
-                @else { <p>Get a contextual recommendation for this order.</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">✦ Analyze order</button> }
-              </div>
-              <div class="card-actions">
-                @if (store.mutationFor(order.id); as mutation) {
-                  @if (mutation.status === 'failed') {
-                    <div class="mutation-error" role="alert"><b>Update failed</b><span>{{ mutation.error }}</span></div>
-                    <button class="retry-status" (click)="$event.stopPropagation(); store.retryStatusUpdate(order.id)">↻ Retry {{ mutation.targetStatus }}</button>
-                  } @else {
-                    <button class="sync-action" disabled [attr.aria-label]="mutation.status === 'queued' ? 'Status update queued offline' : 'Updating order status'">
-                      <i></i>{{ mutation.status === 'queued' ? 'Queued offline' : 'Updating…' }}
-                    </button>
-                  }
-                } @else {
-                  @if (nextStatus(order.status); as next) { <button (click)="$event.stopPropagation(); store.advanceStatus(order.id)">Mark as {{ next }} <span>→</span></button> }
-                  @else { <span class="complete">✓ Complete</span> }
-                }
-                <button class="more" aria-label="More order actions">•••</button>
-              </div>
-            </article>
-          } @empty { <div class="empty-state"><span>✓</span><h3>No {{ store.selectedStatus() }} orders</h3><p>New orders will appear here automatically.</p></div> }
+          @for (order of store.visibleOrders(); track order.id) { <app-order-card [order]="order" /> }
+          @empty { <div class="empty-state"><span>✓</span><h3>No {{ store.selectedStatus() }} orders</h3><p>New orders will appear here automatically.</p></div> }
         </div>
       </div>
-
-      <aside class="kitchen-panel" id="kitchen">
-        <div class="section-head"><div><h2>Kitchen load</h2><p>Live capacity monitor</p></div><span class="live"><i></i> Live</span></div>
-        <div class="load-gauge" [style.--load]="store.kitchenLoad() + '%'">
-          <div><strong>{{ store.kitchenLoad() }}%</strong><span>High load</span></div>
-        </div>
-        <div class="capacity"><span>Current capacity</span><b>{{ store.kitchenLoad() > 85 ? 'Near maximum' : 'Busy' }}</b><div><i [style.width.%]="store.kitchenLoad()"></i></div><small>38 of 48 orders capacity</small></div>
-        <div class="station-list"><h3>By station</h3>
-          @for (station of store.stations(); track station.name) {
-            <div class="station"><div><b>{{ station.name }}</b><span>{{ station.active }}/{{ station.capacity }} active</span></div><div class="station-bar"><i [style.width.%]="station.load"></i></div><strong>{{ station.load }}%</strong></div>
-          }
-        </div>
-        <div class="kitchen-alert"><span>⚠</span><div><b>High kitchen load</b><p>Prep times may increase by 8–12 minutes. Priority badges were adjusted automatically.</p></div></div>
-        <button class="view-kitchen">View kitchen dashboard <span>→</span></button>
-      </aside>
+      <app-kitchen-monitor />
     </section>
   </main>
 </div>
