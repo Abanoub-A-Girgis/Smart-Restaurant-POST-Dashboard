@@ -1,6 +1,6 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, concatMap, defer, EMPTY, finalize, from, retry, Subject, takeUntil, throwError, timer } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, finalize, from, retry, Subject, takeUntil, throwError, timeout, timer } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { INITIAL_ORDERS } from './mock-data';
 import { KitchenStation, OfflineSyncState, Order, OrderMutationState, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
@@ -16,7 +16,7 @@ export class OrderStore {
   readonly connectivity = inject(ConnectivityService);
   private readonly entities = signal<Record<string, Order>>(Object.fromEntries(INITIAL_ORDERS.map(order => [order.id, order])));
   private readonly orderIds = signal(INITIAL_ORDERS.map(order => order.id));
-  private readonly aiCancellation = new Map<string, Subject<void>>();
+  private readonly activeAiRequests = new Map<string, { requestId: string; cancel$: Subject<void> }>();
   private readonly operationQueue = signal<PendingOperation[]>(this.restoreQueue());
   private readonly mutations = signal<Record<string, OrderMutationState>>({});
   private readonly offlineSyncState = signal<OfflineSyncState>({ status: 'idle', total: 0, completed: 0 });
@@ -137,20 +137,60 @@ export class OrderStore {
 
   requestRecommendation(orderId: string): void {
     const order = this.entities()[orderId];
-    if (!order || order.ai.status === 'loading' || order.ai.status === 'streaming') return;
-    this.aiCancellation.get(orderId)?.next();
+    if (!order) return;
+    this.stopAiRequest(orderId);
+    const requestId = `${orderId}-${Date.now()}-${Math.random()}`;
     const cancel$ = new Subject<void>();
-    this.aiCancellation.set(orderId, cancel$);
-    const attempts = order.ai.attempts + 1;
-    this.patchOrder(orderId, { ai: { status: 'loading', content: '', attempts } });
-    this.backend.streamRecommendation(orderId, attempts).pipe(
+    this.activeAiRequests.set(orderId, { requestId, cancel$ });
+    let attempts = order.ai.attempts;
+
+    defer(() => {
+      attempts++;
+      if (this.isCurrentAiRequest(orderId, requestId)) {
+        this.patchOrder(orderId, { ai: { status: 'loading', content: '', attempts } });
+      }
+      return this.backend.streamRecommendation(orderId, attempts);
+    }).pipe(
+      timeout({
+        first: 2500,
+        each: 1500,
+        with: () => throwError(() => new Error('Assistant response timed out')),
+      }),
+      retry({ count: 2, delay: (_error, retryCount) => timer(300 * 2 ** (retryCount - 1)) }),
       takeUntil(cancel$),
+      takeUntilDestroyed(this.destroyRef),
       catchError(error => {
-        this.patchOrder(orderId, { ai: { status: 'error', content: error.message, attempts } });
+        if (this.isCurrentAiRequest(orderId, requestId)) {
+          this.patchOrder(orderId, { ai: { status: 'error', content: error.message, attempts } });
+        }
         return EMPTY;
       }),
-      finalize(() => this.aiCancellation.delete(orderId)),
-    ).subscribe(update => this.patchOrder(orderId, { ai: { ...this.entities()[orderId].ai, ...update, attempts } }));
+      finalize(() => {
+        if (this.isCurrentAiRequest(orderId, requestId)) this.activeAiRequests.delete(orderId);
+      }),
+    ).subscribe(update => {
+      if (!this.isCurrentAiRequest(orderId, requestId)) return;
+      this.patchOrder(orderId, { ai: { ...this.entities()[orderId].ai, ...update, attempts } });
+    });
+  }
+
+  cancelRecommendation(orderId: string): void {
+    const order = this.entities()[orderId];
+    if (!order) return;
+    this.stopAiRequest(orderId);
+    this.patchOrder(orderId, { ai: { ...order.ai, status: 'cancelled' } });
+  }
+
+  private isCurrentAiRequest(orderId: string, requestId: string): boolean {
+    return this.activeAiRequests.get(orderId)?.requestId === requestId;
+  }
+
+  private stopAiRequest(orderId: string): void {
+    const active = this.activeAiRequests.get(orderId);
+    if (!active) return;
+    active.cancel$.next();
+    active.cancel$.complete();
+    this.activeAiRequests.delete(orderId);
   }
 
   private patchOrder(id: string, changes: Partial<Order>): void {

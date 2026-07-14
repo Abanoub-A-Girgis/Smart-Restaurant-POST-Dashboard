@@ -55,6 +55,7 @@ Trade-offs:
 - Live order filtering, randomly generated incoming orders, and immutable versioned status transitions across the full workflow.
 - Simulated telemetry every seven seconds adjusts kitchen load and order priority.
 - AI requests show idle, loading, token streaming, success, failure, and retry states. A new request cancels the prior stream for that order.
+- AI requests are isolated per order and carry request identities. Users can cancel or replace active streams; late chunks are ignored, silent responses time out, and transient failures retry twice with exponential backoff.
 - Product search uses a 180 ms debounce, category predicates, capped rendering, highlighted matches, wrapping arrow-key navigation, Enter/Escape behavior, and persisted recent searches.
 - Status commands update optimistically. When offline, idempotency keys and semantic duplicate checks prevent repeated commands; pending operations persist in `localStorage` and retry after reconnection.
 - Online status changes expose per-order pending state, block duplicate clicks, roll back safely on failure, and can be retried without allowing stale callbacks to overwrite newer live events.

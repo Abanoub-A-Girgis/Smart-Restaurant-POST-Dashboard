@@ -1,7 +1,7 @@
 export type OrderChannel = 'Walk-in' | 'Delivery' | 'Online';
 export type OrderStatus = 'Received' | 'Preparing' | 'Ready' | 'Delivered' | 'Completed';
 export type Priority = 'normal' | 'high' | 'urgent';
-export type AiStatus = 'idle' | 'loading' | 'streaming' | 'success' | 'error';
+export type AiStatus = 'idle' | 'loading' | 'streaming' | 'success' | 'error' | 'cancelled';
 
 export interface OrderItem {
   name: string;

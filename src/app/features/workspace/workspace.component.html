@@ -83,9 +83,17 @@
               </div>
               <div class="ai-panel" [class.error]="order.ai.status === 'error'">
                 <div class="ai-title"><span>✦</span><b>AI Assistant</b><i>{{ order.ai.kind || 'insight' }}</i></div>
-                @if (order.ai.status === 'loading') { <div class="ai-loading"><i></i><i></i><i></i><span>Analyzing this order…</span></div> }
-                @else if (order.ai.status === 'streaming' || order.ai.status === 'success') { <p>{{ order.ai.content }}<span class="cursor" [class.hidden]="order.ai.status === 'success'"></span></p> }
+                @if (order.ai.status === 'loading') {
+                  <div class="ai-loading"><i></i><i></i><i></i><span>Analyzing this order… · attempt {{ order.ai.attempts }}</span></div>
+                  <div class="ai-actions"><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Restart</button><button (click)="$event.stopPropagation(); store.cancelRecommendation(order.id)">Cancel</button></div>
+                }
+                @else if (order.ai.status === 'streaming') {
+                  <p>{{ order.ai.content }}<span class="cursor"></span></p>
+                  <div class="ai-actions"><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Restart</button><button (click)="$event.stopPropagation(); store.cancelRecommendation(order.id)">Cancel</button></div>
+                }
+                @else if (order.ai.status === 'success') { <p>{{ order.ai.content }}</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Refresh insight</button> }
                 @else if (order.ai.status === 'error') { <p><b>Couldn’t load recommendation.</b> {{ order.ai.content }}</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">↻ Retry</button> }
+                @else if (order.ai.status === 'cancelled') { <p>Analysis cancelled. Existing order data was not changed.</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">✦ Analyze again</button> }
                 @else { <p>Get a contextual recommendation for this order.</p><button (click)="$event.stopPropagation(); store.requestRecommendation(order.id)">✦ Analyze order</button> }
               </div>
               <div class="card-actions">

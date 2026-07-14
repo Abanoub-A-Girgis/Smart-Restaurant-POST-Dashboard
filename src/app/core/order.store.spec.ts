@@ -137,18 +137,68 @@ describe('OrderStore', () => {
     expect(store.offlineSync().status).toBe('idle');
   }));
 
-  it('moves AI through streaming success and exposes errors for retry', () => {
+  it('moves AI through streaming success', () => {
     backend.streamRecommendation.and.returnValue(of(
       { status: 'streaming' as const, content: 'Add a drink' },
       { status: 'success' as const, content: 'Add a drink to this meal', kind: 'upsell' as const },
     ));
     store.requestRecommendation('1050');
     expect(store.orders().find(order => order.id === '1050')!.ai.status).toBe('success');
-
-    backend.streamRecommendation.and.returnValue(throwError(() => new Error('timeout')));
-    store.requestRecommendation('1052');
-    expect(store.orders().find(order => order.id === '1052')!.ai).toEqual(jasmine.objectContaining({ status: 'error', content: 'timeout' }));
   });
+
+  it('retries transient AI failures with backoff', fakeAsync(() => {
+    let calls = 0;
+    backend.streamRecommendation.and.callFake(() => {
+      calls++;
+      return calls < 3
+        ? throwError(() => new Error('temporary AI failure'))
+        : of({ status: 'success' as const, content: 'Recovered recommendation', kind: 'risk' as const });
+    });
+
+    store.requestRecommendation('1052');
+    tick(900);
+
+    const ai = store.orders().find(order => order.id === '1052')!.ai;
+    expect(calls).toBe(3);
+    expect(ai).toEqual(jasmine.objectContaining({ status: 'success', content: 'Recovered recommendation', attempts: 3 }));
+  }));
+
+  it('cancels an active AI stream and ignores later chunks', () => {
+    const response = new Subject<{ status: 'streaming' | 'success'; content: string }>();
+    backend.streamRecommendation.and.returnValue(response);
+    store.requestRecommendation('1050');
+    store.cancelRecommendation('1050');
+    response.next({ status: 'success', content: 'stale recommendation' });
+
+    const ai = store.orders().find(order => order.id === '1050')!.ai;
+    expect(ai.status).toBe('cancelled');
+    expect(ai.content).not.toBe('stale recommendation');
+  });
+
+  it('replaces an active AI request without allowing the old request to win', () => {
+    const first = new Subject<{ status: 'success'; content: string }>();
+    const second = new Subject<{ status: 'success'; content: string }>();
+    backend.streamRecommendation.and.returnValues(first, second);
+
+    store.requestRecommendation('1050');
+    store.requestRecommendation('1050');
+    first.next({ status: 'success', content: 'old response' });
+    second.next({ status: 'success', content: 'new response' });
+    second.complete();
+
+    expect(store.orders().find(order => order.id === '1050')!.ai.content).toBe('new response');
+  });
+
+  it('times out silent AI requests after bounded retries', fakeAsync(() => {
+    backend.streamRecommendation.and.returnValue(NEVER);
+    store.requestRecommendation('1052');
+    tick(8500);
+
+    expect(backend.streamRecommendation).toHaveBeenCalledTimes(3);
+    expect(store.orders().find(order => order.id === '1052')!.ai).toEqual(jasmine.objectContaining({
+      status: 'error', content: 'Assistant response timed out', attempts: 3,
+    }));
+  }));
 
   it('ingests new live orders once and applies only newer status events', () => {
     const incoming = {
