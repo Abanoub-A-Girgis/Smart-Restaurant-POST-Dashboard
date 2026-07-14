@@ -1,6 +1,6 @@
 <aside class="kitchen-panel" id="kitchen">
   <div class="section-head"><div><h2>Kitchen load</h2><p>Live capacity monitor</p></div><span class="live"><i></i> Live</span></div>
-  <div class="load-gauge" [style.--load]="store.kitchenLoad() + '%'">
+  <div class="load-gauge" [style.--load]="store.kitchenLoad()">
     <div><strong>{{ store.kitchenLoad() }}%</strong><span>High load</span></div>
   </div>
   <div class="capacity"><span>Current capacity</span><b>{{ store.kitchenLoad() > 85 ? 'Near maximum' : 'Busy' }}</b><div><i [style.width.%]="store.kitchenLoad()"></i></div><small>38 of 48 orders capacity</small></div>
