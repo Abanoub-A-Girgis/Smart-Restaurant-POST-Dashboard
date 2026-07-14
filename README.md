@@ -93,6 +93,11 @@ The Jasmine tests cover:
 - offline queue creation, reconnection, retry pipeline, and drain behavior;
 - AI streaming completion and failure state transitions;
 - root component/router behavior.
+- component delegation for AI, status controls, search, dialogs, drawers, and keyboard behavior;
+- an integrated workspace render from skeleton hydration through accessible order cards and modal opening;
+- new-order validation, cart submission, composed filters, toast lifetime, and ARIA dialog semantics.
+
+Generate a local HTML coverage report with `npm run test:coverage`; output is written to `coverage/` and remains git-ignored.
 
 ## Assumptions and limitations
 
