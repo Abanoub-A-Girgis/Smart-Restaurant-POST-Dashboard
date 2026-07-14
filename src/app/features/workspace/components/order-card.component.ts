@@ -20,4 +20,10 @@ export class OrderCardComponent {
   minutesAgo(date: Date): number {
     return Math.max(1, Math.floor((Date.now() - date.getTime()) / 60000));
   }
+
+  openFromKeyboard(event: Event): void {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    this.store.selectOrder(this.order.id);
+  }
 }

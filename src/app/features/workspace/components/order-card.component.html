@@ -1,4 +1,4 @@
-<article class="order-card" [class.urgent]="order.priority === 'urgent'" (click)="store.selectOrder(order.id)">
+<article class="order-card" [class.urgent]="order.priority === 'urgent'" (click)="store.selectOrder(order.id)" (keydown.enter)="openFromKeyboard($event)" (keydown.space)="openFromKeyboard($event)" tabindex="0" [attr.aria-label]="'Open details for order ' + order.id">
   <div class="order-main">
     <div class="order-top"><div><strong>#{{ order.id }}</strong><span class="channel" [class.delivery]="order.channel === 'Delivery'" [class.online]="order.channel === 'Online'">{{ order.channel }}</span><span class="priority" [class.normal]="order.priority === 'normal'">{{ order.priority }}</span></div><time>{{ minutesAgo(order.createdAt) }} min ago</time></div>
     <h3>{{ order.customer }}</h3>

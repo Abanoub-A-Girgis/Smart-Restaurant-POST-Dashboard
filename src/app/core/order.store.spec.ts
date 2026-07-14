@@ -4,6 +4,7 @@ import { ConnectivityService } from './connectivity.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { MockBackendService } from './mock-backend.service';
 import { PendingOperation } from './models';
+import { PRODUCTS } from './mock-data';
 import { OrderStore } from './order.store';
 
 describe('OrderStore', () => {
@@ -32,6 +33,26 @@ describe('OrderStore', () => {
     store.advanceStatus(order.id);
     expect(store.orders().find(item => item.id === order.id)!.status).toBe('Preparing');
     expect(backend.updateStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a typed order from cart lines and places it first', () => {
+    const startingCount = store.orders().length;
+    const order = store.createOrder('New Customer', 'Online', [{ product: PRODUCTS[1], quantity: 2 }]);
+
+    expect(store.orders().length).toBe(startingCount + 1);
+    expect(store.orders()[0]).toBe(order);
+    expect(order).toEqual(jasmine.objectContaining({ customer: 'New Customer', channel: 'Online', status: 'Received' }));
+    expect(order.total).toBe(PRODUCTS[1].price * 2);
+  });
+
+  it('combines channel and priority filters with the status selector', () => {
+    store.selectedChannel.set('Delivery');
+    store.selectedPriority.set('urgent');
+    expect(store.visibleOrders().length).toBeGreaterThan(0);
+    expect(store.visibleOrders().every(order => order.channel === 'Delivery' && order.priority === 'urgent')).toBeTrue();
+    store.clearAdvancedFilters();
+    expect(store.selectedChannel()).toBe('All');
+    expect(store.selectedPriority()).toBe('All');
   });
 
   it('locks an order while its status update is pending', () => {

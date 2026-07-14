@@ -1,0 +1,10 @@
+@if (store.selectedOrder(); as order) {
+  <div class="drawer-backdrop" (click)="close()"></div>
+  <aside class="order-drawer" role="dialog" aria-modal="true" aria-labelledby="order-details-title">
+    <header><div><span class="eyebrow">{{ order.channel }}</span><h2 id="order-details-title">Order #{{ order.id }}</h2></div><button aria-label="Close order details" (click)="close()">×</button></header>
+    <div class="drawer-customer"><span>{{ order.customer[0] }}</span><div><b>{{ order.customer }}</b><small>Created {{ order.createdAt | date:'shortTime' }} · {{ order.promisedMinutes }} min promise</small></div></div>
+    <section><h3>Progress</h3><ol class="status-timeline">@for (status of statuses; track status; let index = $index) { <li [class.done]="index <= statuses.indexOf(order.status)" [class.current]="status === order.status"><i></i><span>{{ status }}</span></li> }</ol></section>
+    <section><h3>Items</h3>@for (item of order.items; track item.name) { <div class="drawer-line"><span>{{ item.quantity }}×</span><b>{{ item.name }}</b><strong>{{ item.price * item.quantity | currency }}</strong></div> }<div class="drawer-total"><span>Total</span><strong>{{ order.total | currency }}</strong></div></section>
+    <section class="drawer-ai"><h3>AI insight</h3><p>{{ order.ai.content || 'No recommendation generated yet.' }}</p>@if (order.ai.status !== 'loading' && order.ai.status !== 'streaming') { <button (click)="store.requestRecommendation(order.id)">✦ Analyze order</button> }</section>
+  </aside>
+}

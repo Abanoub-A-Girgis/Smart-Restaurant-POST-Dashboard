@@ -5,11 +5,15 @@ import { OrderStatus, STATUS_FLOW } from '../../core/models';
 import { KitchenMonitorComponent } from './components/kitchen-monitor.component';
 import { OrderCardComponent } from './components/order-card.component';
 import { ProductSearchComponent } from './components/product-search.component';
+import { NewOrderDialogComponent } from './components/new-order-dialog.component';
+import { OrderDetailsDrawerComponent } from './components/order-details-drawer.component';
+import { ToastRegionComponent } from './components/toast-region.component';
+import { OrderDraftStore } from './order-draft.store';
 
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [DatePipe, KitchenMonitorComponent, OrderCardComponent, ProductSearchComponent],
+  imports: [DatePipe, KitchenMonitorComponent, NewOrderDialogComponent, OrderCardComponent, OrderDetailsDrawerComponent, ProductSearchComponent, ToastRegionComponent],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -17,5 +21,6 @@ import { ProductSearchComponent } from './components/product-search.component';
 })
 export class WorkspaceComponent {
   readonly store = inject(OrderStore);
+  readonly draft = inject(OrderDraftStore);
   readonly filters: (OrderStatus | 'All')[] = ['All', ...STATUS_FLOW];
 }

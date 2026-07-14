@@ -3,13 +3,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, concatMap, defer, EMPTY, finalize, from, retry, Subject, takeUntil, throwError, timeout, timer } from 'rxjs';
 import { ConnectivityService } from './connectivity.service';
 import { INITIAL_ORDERS } from './mock-data';
-import { KitchenStation, OfflineSyncState, Order, OrderMutationState, OrderStatus, PendingOperation, STATUS_FLOW } from './models';
+import { KitchenStation, OfflineSyncState, Order, OrderChannel, OrderMutationState, OrderStatus, PendingOperation, Priority, Product, STATUS_FLOW } from './models';
 import { MockBackendService } from './mock-backend.service';
 import { LiveOrderEventsService } from './live-order-events.service';
 import { LiveOrderEvent } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class OrderStore {
+  private manualOrderSequence = 0;
   private readonly backend = inject(MockBackendService);
   private readonly liveEvents = inject(LiveOrderEventsService);
   private readonly destroyRef = inject(DestroyRef);
@@ -22,7 +23,10 @@ export class OrderStore {
   private readonly offlineSyncState = signal<OfflineSyncState>({ status: 'idle', total: 0, completed: 0 });
 
   readonly selectedStatus = signal<OrderStatus | 'All'>('All');
+  readonly selectedChannel = signal<OrderChannel | 'All'>('All');
+  readonly selectedPriority = signal<Priority | 'All'>('All');
   readonly selectedOrderId = signal<string | null>(null);
+  readonly initialLoading = signal(true);
   readonly kitchenLoad = signal(78);
   readonly stations = signal<KitchenStation[]>([
     { name: 'Grill', load: 92, active: 14, capacity: 16 },
@@ -34,8 +38,14 @@ export class OrderStore {
   readonly offlineSync = this.offlineSyncState.asReadonly();
   readonly orders = computed(() => this.orderIds().map(id => this.entities()[id]));
   readonly visibleOrders = computed(() => {
-    const filter = this.selectedStatus();
-    return this.orders().filter(order => filter === 'All' || order.status === filter);
+    const status = this.selectedStatus();
+    const channel = this.selectedChannel();
+    const priority = this.selectedPriority();
+    return this.orders().filter(order =>
+      (status === 'All' || order.status === status) &&
+      (channel === 'All' || order.channel === channel) &&
+      (priority === 'All' || order.priority === priority)
+    );
   });
   readonly counts = computed(() => Object.fromEntries(STATUS_FLOW.map(status => [status, this.orders().filter(order => order.status === status).length])) as Record<OrderStatus, number>);
   readonly selectedOrder = computed(() => this.selectedOrderId() ? this.entities()[this.selectedOrderId()!] : null);
@@ -49,11 +59,28 @@ export class OrderStore {
     this.liveEvents.stream(() => this.orders()).pipe(
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(event => this.ingestLiveEvent(event));
+    timer(650).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.initialLoading.set(false));
     this.startLiveSimulation();
   }
 
   setFilter(status: OrderStatus | 'All'): void { this.selectedStatus.set(status); }
+  clearAdvancedFilters(): void { this.selectedChannel.set('All'); this.selectedPriority.set('All'); }
   selectOrder(id: string | null): void { this.selectedOrderId.set(id); }
+
+  createOrder(customer: string, channel: OrderChannel, lines: { product: Product; quantity: number }[]): Order {
+    const items = lines.map(line => ({ name: line.product.name, quantity: line.quantity, price: line.product.price }));
+    const order: Order = {
+      id: `M${Date.now().toString(36)}${++this.manualOrderSequence}`,
+      customer: customer.trim(), channel, status: 'Received', priority: 'normal', createdAt: new Date(),
+      promisedMinutes: channel === 'Delivery' ? 35 : 25, items,
+      total: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+      ai: { status: 'idle', content: '', attempts: 0 }, version: 1,
+    };
+    this.entities.update(entities => ({ ...entities, [order.id]: order }));
+    this.orderIds.update(ids => [order.id, ...ids]);
+    this.lastUpdated.set(new Date());
+    return order;
+  }
 
   ingestLiveEvent(event: LiveOrderEvent): void {
     if (event.type === 'order.created') {

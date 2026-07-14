@@ -1,0 +1,10 @@
+<div class="filter-wrap">
+  <button class="filter-btn" [class.active]="activeCount()" (click)="open = !open" [attr.aria-expanded]="open">☷ Filters @if (activeCount()) { <b>{{ activeCount() }}</b> }</button>
+  @if (open) {
+    <div class="filter-popover">
+      <div><span>Channel</span>@for (channel of channels; track channel) { <button [class.active]="store.selectedChannel() === channel" (click)="store.selectedChannel.set(channel)">{{ channel }}</button> }</div>
+      <div><span>Priority</span>@for (priority of priorities; track priority) { <button [class.active]="store.selectedPriority() === priority" (click)="store.selectedPriority.set(priority)">{{ priority }}</button> }</div>
+      <button class="clear-filters" (click)="store.clearAdvancedFilters(); open = false">Clear filters</button>
+    </div>
+  }
+</div>

@@ -24,7 +24,7 @@
       <div><p class="eyebrow">Friday, 10 July</p><h1>Good evening, Yasmine</h1><p>Here’s what’s happening at Maadi Branch.</p></div>
       <div class="header-actions">
         <button class="connection" (click)="store.connectivity.simulate(!store.connectivity.online())" [class.disconnected]="!store.connectivity.online()"><span></span>{{ store.connectivity.online() ? 'Systems operational' : 'Offline mode' }}</button>
-        <button class="icon-btn" aria-label="Notifications">♢<i></i></button><button class="new-order">＋ New order</button>
+        <button class="icon-btn" aria-label="Notifications">♢<i></i></button><button class="new-order" (click)="draft.startFresh()">＋ New order</button>
       </div>
     </header>
 
@@ -44,11 +44,18 @@
           }
         </div>
         <div class="order-list">
-          @for (order of store.visibleOrders(); track order.id) { <app-order-card [order]="order" /> }
-          @empty { <div class="empty-state"><span>✓</span><h3>No {{ store.selectedStatus() }} orders</h3><p>New orders will appear here automatically.</p></div> }
+          @if (store.initialLoading()) {
+            @for (item of [1, 2, 3]; track item) { <div class="order-skeleton" aria-hidden="true"><i></i><div><b></b><span></span><span></span></div><aside></aside></div> }
+          } @else {
+            @for (order of store.visibleOrders(); track order.id) { <app-order-card [order]="order" /> }
+            @empty { <div class="empty-state"><span>✓</span><h3>No matching orders</h3><p>Change the filters or wait for new live orders.</p></div> }
+          }
         </div>
       </div>
       <app-kitchen-monitor />
     </section>
   </main>
+  <app-new-order-dialog />
+  <app-order-details-drawer />
+  <app-toast-region />
 </div>

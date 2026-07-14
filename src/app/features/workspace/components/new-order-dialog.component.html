@@ -1,0 +1,16 @@
+@if (draft.open()) {
+  <div class="dialog-backdrop" (click)="draft.close()">
+    <section class="order-dialog" role="dialog" aria-modal="true" aria-labelledby="new-order-title" (click)="$event.stopPropagation()">
+      <header><div><span class="eyebrow">Point of sale</span><h2 id="new-order-title">Create new order</h2></div><button aria-label="Close new order" (click)="draft.close()">×</button></header>
+      <label>Customer name<input autofocus [ngModel]="draft.customer()" (ngModelChange)="draft.customer.set($event)" placeholder="e.g. Ahmed Ali"></label>
+      <fieldset><legend>Order channel</legend>@for (channel of channels; track channel) { <button [class.active]="draft.channel() === channel" (click)="draft.channel.set(channel)">{{ channel }}</button> }</fieldset>
+      <div class="suggestions"><span>Quick add</span>@for (product of suggestions; track product.id) { <button (click)="draft.add(product)"><b>＋</b>{{ product.name }} <small>{{ product.price | currency }}</small></button> }</div>
+      <div class="cart-lines">
+        @for (line of draft.lines(); track line.product.id) {
+          <div><span><b>{{ line.product.name }}</b><small>{{ line.product.price | currency }} each</small></span><div><button (click)="draft.changeQuantity(line.product.id, -1)">−</button><b>{{ line.quantity }}</b><button (click)="draft.changeQuantity(line.product.id, 1)">＋</button></div><strong>{{ line.product.price * line.quantity | currency }}</strong></div>
+        } @empty { <p>Add items from Quick add or use menu search.</p> }
+      </div>
+      <footer><div><span>{{ draft.itemCount() }} items</span><strong>{{ draft.total() | currency }}</strong></div><button class="secondary" (click)="draft.close()">Save for later</button><button class="place-order" (click)="placeOrder()">Place order</button></footer>
+    </section>
+  </div>
+}

@@ -68,6 +68,9 @@ Trade-offs:
 - Status commands update optimistically. When offline, idempotency keys and semantic duplicate checks prevent repeated commands; pending operations persist in `localStorage` and retry after reconnection.
 - Online status changes expose per-order pending state, block duplicate clicks, roll back safely on failure, and can be retried without allowing stale callbacks to overwrite newer live events.
 - Empty, loading, degraded, disconnected, and error states are visible without blocking the main workflow.
+- The new-order dialog supports customer/channel entry, quick product adds, quantity changes, validation, totals, and real order creation. Menu search also adds products directly to the active draft.
+- Channel and priority filters compose with status filtering, order cards open an accessible detail drawer, and live-region toasts announce successful and failed UI actions.
+- Initial skeletons prevent layout jumps while the workspace hydrates, and a centralized Angular error handler reports unexpected UI failures without discarding local state.
 
 ## Performance and resilience
 
